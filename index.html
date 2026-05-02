@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Синий кит — AR</title>
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.4.0/model-viewer.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=Montserrat:wght@300;400&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ice: #a8d8ea;
+      --deep: #0a1628;
+      --frost: rgba(168, 216, 234, 0.15);
+      --glow: rgba(168, 216, 234, 0.6);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--deep);
+      font-family: 'Montserrat', sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    model-viewer {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      --poster-color: transparent;
+    }
+
+    /* Hotspot dots */
+    .hotspot {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(168, 216, 234, 0.25);
+      border: 2px solid rgba(168, 216, 234, 0.9);
+      cursor: pointer;
+      position: relative;
+      animation: pulse 2.5s ease-in-out infinite;
+      transition: transform 0.2s;
+    }
+
+    .hotspot::before {
+      content: '';
+      position: absolute;
+      inset: -6px;
+      border-radius: 50%;
+      border: 1px solid rgba(168, 216, 234, 0.3);
+      animation: pulse-ring 2.5s ease-in-out infinite;
+    }
+
+    .hotspot::after {
+      content: '';
+      position: absolute;
+      inset: 6px;
+      border-radius: 50%;
+      background: rgba(168, 216, 234, 0.8);
+    }
+
+    .hotspot:hover { transform: scale(1.2); }
+    .hotspot.active {
+      background: rgba(168, 216, 234, 0.5);
+      border-color: white;
+      box-shadow: 0 0 20px var(--glow);
+    }
+
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(168, 216, 234, 0.4); }
+      50% { box-shadow: 0 0 0 10px rgba(168, 216, 234, 0); }
+    }
+
+    @keyframes pulse-ring {
+      0%, 100% { transform: scale(1); opacity: 0.6; }
+      50% { transform: scale(1.4); opacity: 0; }
+    }
+
+    /* Info panel */
+    #info-panel {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: linear-gradient(to top, rgba(8, 18, 38, 0.98), rgba(8, 18, 38, 0.92));
+      border-top: 1px solid rgba(168, 216, 234, 0.2);
+      padding: 24px 28px 36px;
+      transform: translateY(100%);
+      transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+      backdrop-filter: blur(20px);
+      z-index: 100;
+      max-height: 55vh;
+      overflow-y: auto;
+    }
+
+    #info-panel.visible {
+      transform: translateY(0);
+    }
+
+    #panel-close {
+      position: absolute;
+      top: 16px;
+      right: 20px;
+      width: 32px;
+      height: 32px;
+      border: 1px solid rgba(168, 216, 234, 0.3);
+      border-radius: 50%;
+      background: transparent;
+      color: var(--ice);
+      font-size: 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+    #panel-close:hover {
+      background: rgba(168, 216, 234, 0.1);
+      border-color: var(--ice);
+    }
+
+    #panel-zone {
+      font-family: 'Montserrat', sans-serif;
+      font-size: 10px;
+      font-weight: 400;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--ice);
+      opacity: 0.7;
+      margin-bottom: 8px;
+    }
+
+    #panel-title {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 28px;
+      font-weight: 300;
+      color: white;
+      margin-bottom: 16px;
+      line-height: 1.2;
+    }
+
+    #panel-text {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 17px;
+      font-weight: 300;
+      font-style: italic;
+      color: rgba(255, 255, 255, 0.75);
+      line-height: 1.8;
+    }
+
+    /* AR button styling */
+    .ar-button {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: rgba(168, 216, 234, 0.1);
+      border: 1px solid rgba(168, 216, 234, 0.4);
+      border-radius: 50px;
+      color: var(--ice);
+      font-family: 'Montserrat', sans-serif;
+      font-size: 11px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      padding: 12px 20px;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: all 0.3s;
+      z-index: 50;
+    }
+    .ar-button:hover {
+      background: rgba(168, 216, 234, 0.2);
+      border-color: var(--ice);
+      box-shadow: 0 0 20px rgba(168, 216, 234, 0.2);
+    }
+
+    /* Title */
+    #title {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 24px 28px;
+      background: linear-gradient(to bottom, rgba(8,18,38,0.9), transparent);
+      z-index: 50;
+      pointer-events: none;
+    }
+    #title h1 {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 22px;
+      font-weight: 300;
+      color: white;
+      letter-spacing: 1px;
+    }
+    #title p {
+      font-size: 10px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--ice);
+      opacity: 0.6;
+      margin-top: 4px;
+    }
+
+    /* Loading */
+    #loading {
+      position: fixed;
+      inset: 0;
+      background: var(--deep);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      transition: opacity 0.8s;
+    }
+    #loading.hidden { opacity: 0; pointer-events: none; }
+    #loading-title {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 32px;
+      font-weight: 300;
+      color: white;
+      margin-bottom: 8px;
+    }
+    #loading-sub {
+      font-size: 10px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--ice);
+      opacity: 0.5;
+      margin-bottom: 40px;
+    }
+    #loading-bar {
+      width: 120px;
+      height: 1px;
+      background: rgba(168,216,234,0.15);
+      position: relative;
+      overflow: hidden;
+    }
+    #loading-bar::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--ice);
+      animation: load 2s ease-in-out infinite;
+    }
+    @keyframes load {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+  </style>
+</head>
+<body>
+
+<div id="loading">
+  <div id="loading-title">Синий кит</div>
+  <div id="loading-sub">Антарктика</div>
+  <div id="loading-bar"></div>
+</div>
+
+<div id="title">
+  <h1>Balaenoptera musculus</h1>
+  <p>Нажми на светящиеся точки</p>
+</div>
+
+<model-viewer
+  id="whale"
+  src="https://drive.google.com/uc?export=download&id=1OzwfQhsXZsgublciy7UB4WZPKR8gk6eK"
+  ar
+  ar-modes="webxr scene-viewer quick-look"
+  camera-controls
+  auto-rotate
+  autoplay
+  shadow-intensity="0.5"
+  exposure="1.1"
+  ar-scale="fixed"
+>
+  <!-- ХОТСПОТЫ — координаты подбери после первого запуска -->
+  <button class="hotspot" slot="hotspot-heart"
+    data-position="0 0.05 0.08"
+    data-normal="0 1 0"
+    data-zone="Анатомия"
+    data-title="Сердце"
+    data-text="Сердце антарктического синего кита весит около 180 кг и размером с небольшой автомобиль — это самый крупный орган такого типа среди всех существ в истории Земли. В антарктических водах при нырянии сердце замедляется до 2 ударов в минуту — это экстремальная брадикардия которая позволяет экономить кислород на глубине подо льдами. Аорта кита настолько широка что человек мог бы проползти сквозь неё — именно этот сосуд обеспечивает кровью 150-тонное тело в одном из самых холодных океанов планеты.">
+  </button>
+
+  <button class="hotspot" slot="hotspot-dorsal"
+    data-position="0 0.18 0"
+    data-normal="0 1 0"
+    data-zone="Анатомия"
+    data-title="Спинной плавник"
+    data-text="Спинной плавник антарктического синего кита непропорционально мал относительно тела — всего 30–40 см, что делает его самым маленьким среди всех китообразных. В условиях антарктических штормов и волн высотой до 15 метров он служит стабилизатором, удерживая огромное тело от бокового крена при движении сквозь ледяную зыбь. Учёные используют уникальную форму спинного плавника как один из главных маркеров для идентификации отдельных особей — его силуэт так же неповторим как человеческое лицо.">
+  </button>
+
+  <button class="hotspot" slot="hotspot-pectoral"
+    data-position="-0.12 0 0.12"
+    data-normal="0 0 1"
+    data-zone="Анатомия"
+    data-title="Грудные плавники"
+    data-text="В антарктических водах температурой около −2°C грудные плавники работают как терморегуляторы — густая сеть сосудов внутри отдаёт или сохраняет тепло в зависимости от температуры воды. Именно сюда кит направляет кровоток при длительном нырянии подо льды антарктического шельфа. Размах грудных плавников антарктического синего кита достигает 4 метров — больше чем у любого другого подвида.">
+  </button>
+
+  <button class="hotspot" slot="hotspot-head"
+    data-position="-0.35 0.02 0"
+    data-normal="-1 0 0"
+    data-zone="Анатомия"
+    data-title="Голова и мелон"
+    data-text="В антарктических водах синий кит издаёт самые низкочастотные звуки среди всех живых существ — около 14 герц, ниже порога человеческого слуха. Эти сигналы распространяются в холодной плотной воде на расстояние до 1500 км, позволяя китам находить друг друга в бескрайнем Южном океане. Именно здесь, в сезон антарктического лета, фиксируется наибольшая концентрация китовых песен.">
+  </button>
+
+  <button class="hotspot" slot="hotspot-tail"
+    data-position="0.38 0 0"
+    data-normal="1 0 0"
+    data-zone="Анатомия"
+    data-title="Хвост"
+    data-text="В ледяных водах Антарктики синий кит развивает скорость до 30 км/ч — это необходимо чтобы преодолевать тысячи километров миграции от тропиков к местам кормёжки. Один удар хвоста в антарктических водах перемещает тело весом 150 тонн с той же лёгкостью, с которой человек делает шаг.">
+  </button>
+
+  <button slot="ar-button" class="ar-button">AR режим</button>
+</model-viewer>
+
+<div id="info-panel">
+  <button id="panel-close">✕</button>
+  <div id="panel-zone"></div>
+  <div id="panel-title"></div>
+  <div id="panel-text"></div>
+</div>
+
+<script>
+  const viewer = document.getElementById('whale');
+  const panel = document.getElementById('info-panel');
+  const panelZone = document.getElementById('panel-zone');
+  const panelTitle = document.getElementById('panel-title');
+  const panelText = document.getElementById('panel-text');
+  const loading = document.getElementById('loading');
+
+  // Скрыть загрузку когда модель готова
+  viewer.addEventListener('load', () => {
+    setTimeout(() => loading.classList.add('hidden'), 800);
+  });
+
+  // Клик по хотспоту
+  document.querySelectorAll('.hotspot').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+
+      document.querySelectorAll('.hotspot').forEach(h => h.classList.remove('active'));
+      btn.classList.add('active');
+
+      panelZone.textContent = btn.dataset.zone;
+      panelTitle.textContent = btn.dataset.title;
+      panelText.textContent = btn.dataset.text;
+      panel.classList.add('visible');
+    });
+  });
+
+  // Закрыть панель
+  document.getElementById('panel-close').addEventListener('click', () => {
+    panel.classList.remove('visible');
+    document.querySelectorAll('.hotspot').forEach(h => h.classList.remove('active'));
+  });
+
+  // Клик мимо закрывает
+  viewer.addEventListener('click', () => {
+    panel.classList.remove('visible');
+    document.querySelectorAll('.hotspot').forEach(h => h.classList.remove('active'));
+  });
+</script>
+</body>
+</html>
